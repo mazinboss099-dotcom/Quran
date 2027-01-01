@@ -161,17 +161,17 @@
       let currentSurahNumber = Number(localStorage.getItem(STORAGE_KEY)) || 1;
       let deferredPrompt = null;
 
-      if ("serviceWorker" in navigator) {
-        window.addEventListener("load", () => {
-          navigator.serviceWorker.register("./sw.js").catch(() => {});
-        });
-      }
-
       function isStandalone() {
         return (
           Boolean(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
           Boolean(navigator.standalone)
         );
+      }
+
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js").catch(() => {});
+        });
       }
 
       if (!isStandalone()) {
