@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>القرآن الكريم</title>
+  <meta name="theme-color" content="#d4af37" />
+  <link rel="manifest" href="./manifest.json" />
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: #0d1117;
+      color: #f3e5ab;
+      min-height: 100vh;
+    }
+    .hidden { display: none !important; }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: #141923;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.25);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      color: #f5d061;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+    .install-banner {
+      background: rgba(212, 175, 55, 0.12);
+      border: 1px solid rgba(212, 175, 55, 0.4);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .install-banner span {
+      font-size: 13px;
+      color: #f5d061;
+      font-weight: 700;
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    select, button {
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    select {
+      flex: 1;
+      background: #141923;
+      color: #f5d061;
+      border: 1px solid rgba(212, 175, 55, 0.35);
+    }
+    button {
+      background: #d4af37;
+      color: #0d1117;
+      border: none;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .surah-card {
+      background: #141923;
+      border: 1px solid rgba(212, 175, 55, 0.25);
+      border-radius: 16px;
+      padding: 18px;
+    }
+    .surah-title {
+      margin: 0 0 14px;
+      text-align: center;
+      font-size: 22px;
+      font-weight: 800;
+      color: #f5d061;
+    }
+    .verses {
+      font-size: 22px;
+      line-height: 2.2;
+      color: #f8f1d5;
+      text-align: justify;
+    }
+    .ayah-num {
+      display: inline-block;
+      margin: 0 4px;
+      padding: 0 7px;
+      border-radius: 999px;
+      font-size: 14px;
+      line-height: 1.7;
+      background: rgba(212, 175, 55, 0.16);
+      color: #f5d061;
+      border: 1px solid rgba(212, 175, 55, 0.35);
+    }
+    .status {
+      text-align: center;
+      color: #c7b476;
+      font-size: 14px;
+      padding: 20px 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>القرآن الكريم</h1>
+    <span id="lastReadLabel" style="font-size: 12px; color: #c7b476;"></span>
+  </header>
+
+  <main class="container">
+    <div id="installBanner" class="install-banner hidden">
+      <span>ثبّت التطبيق على جهازك للوصول السريع</span>
+      <button id="installBtn" type="button">تثبيت</button>
+    </div>
+
+    <div class="controls">
+      <select id="surahSelect" aria-label="اختر السورة"></select>
+      <button id="prevBtn" type="button">السابقة</button>
+      <button id="nextBtn" type="button">التالية</button>
+    </div>
+
+    <div class="surah-card">
+      <h2 id="surahTitle" class="surah-title">جاري التحميل...</h2>
+      <div id="versesBox" class="verses">
+        <div class="status">يتم جلب السورة...</div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "quran_pwa_last_surah";
+      const surahSelect = document.getElementById("surahSelect");
+      const surahTitle = document.getElementById("surahTitle");
+      const versesBox = document.getElementById("versesBox");
+      const lastReadLabel = document.getElementById("lastReadLabel");
+      const prevBtn = document.getElementById("prevBtn");
+      const nextBtn = document.getElementById("nextBtn");
+      const installBanner = document.getElementById("installBanner");
+      const installBtn = document.getElementById("installBtn");
+
+      let surahsMeta = [];
+      let currentSurahNumber = Number(localStorage.getItem(STORAGE_KEY)) || 1;
+      let deferredPrompt = null;
+
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js").catch(() => {});
+        });
+      }
+
+      function isStandalone() {
+        return (
+          Boolean(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+          Boolean(navigator.standalone)
+        );
+      }
+
+      if (!isStandalone()) {
+        installBanner.classList.remove("hidden");
+      }
+
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        if (!isStandalone()) {
+          installBanner.classList.remove("hidden");
+        }
+      });
+
+      window.addEventListener("appinstalled", () => {
+        deferredPrompt = null;
+        installBanner.classList.add("hidden");
+      });
+
+      installBtn.addEventListener("click", async () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          await deferredPrompt.userChoice.catch(() => {});
+          deferredPrompt = null;
+        }
+        installBanner.classList.add("hidden");
+      });
+
+      function toArabicDigits(num) {
+        return String(num).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
+      }
+
+      async function loadSurahList() {
+        try {
+          const res = await fetch("https://api.alquran.cloud/v1/surah");
+          const json = await res.json();
+          if (json && Array.isArray(json.data)) {
+            surahsMeta = json.data;
+            surahSelect.innerHTML = surahsMeta
+              .map((s) => `<option value="${s.number}">${toArabicDigits(s.number)}. ${s.name}</option>`)
+              .join("");
+            if (currentSurahNumber < 1 || currentSurahNumber > 114) currentSurahNumber = 1;
+            surahSelect.value = String(currentSurahNumber);
+            await loadSurahText(currentSurahNumber);
+          } else {
+            versesBox.innerHTML = `<div class="status">تعذر تحميل قائمة السور.</div>`;
+          }
+        } catch {
+          versesBox.innerHTML = `<div class="status">تحقق من الاتصال بالإنترنت لتحميل السور.</div>`;
+        }
+      }
+
+      async function loadSurahText(number) {
+        currentSurahNumber = Number(number) || 1;
+        surahSelect.value = String(currentSurahNumber);
+        localStorage.setItem(STORAGE_KEY, String(currentSurahNumber));
+
+        const meta = surahsMeta.find((s) => s.number === currentSurahNumber);
+        surahTitle.textContent = meta ? meta.name : `سورة رقم ${toArabicDigits(currentSurahNumber)}`;
+        lastReadLabel.textContent = meta ? `المحفوظة: ${meta.name}` : "";
+        versesBox.innerHTML = `<div class="status">جاري تحميل الآيات...</div>`;
+
+        prevBtn.disabled = currentSurahNumber <= 1;
+        nextBtn.disabled = currentSurahNumber >= 114;
+
+        try {
+          const res = await fetch(`https://api.alquran.cloud/v1/surah/${currentSurahNumber}/quran-uthmani`);
+          const json = await res.json();
+          const ayahs = json && json.data && Array.isArray(json.data.ayahs) ? json.data.ayahs : [];
+
+          if (!ayahs.length) {
+            versesBox.innerHTML = `<div class="status">لا توجد آيات متاحة لهذه السورة.</div>`;
+            return;
+          }
+
+          versesBox.innerHTML = ayahs
+            .map((a) => `${a.text} <span class="ayah-num">${toArabicDigits(a.numberInSurah)}</span>`)
+            .join(" ");
+        } catch {
+          versesBox.innerHTML = `<div class="status">تعذر تحميل الآيات الآن.</div>`;
+        }
+      }
+
+      surahSelect.addEventListener("change", (e) => loadSurahText(e.target.value));
+      prevBtn.addEventListener("click", () => {
+        if (currentSurahNumber > 1) loadSurahText(currentSurahNumber - 1);
+      });
+      nextBtn.addEventListener("click", () => {
+        if (currentSurahNumber < 114) loadSurahText(currentSurahNumber + 1);
+      });
+
+      loadSurahList();
+    })();
+  </script>
+</body>
+</html>
